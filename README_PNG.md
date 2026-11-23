@@ -11,7 +11,7 @@ This script automates the entire process:
 - processes a whole folder in one command
 - uses all available CPU cores
 - automatically backs up original files before making any change
-- never makes a file larger: a result is written only if it is smaller
+- never makes a file larger, except when `--trim` crops the canvas: a trimmed image is always kept, even if the file ends up slightly larger
 - installs all missing dependencies on first run
 
 ## What it does
@@ -30,6 +30,8 @@ With `--trim`, ImageMagick also runs `-fuzz 0% -trim`:
 - `-fuzz 0%` means **only perfectly identical pixels** at the image edges are considered background and removed. This conservative approach protects logos and designs with intricate borders, gradients or semi-transparent edges.
 - `-trim` removes the border region of matching pixels.
 - `+repage` resets the canvas size to the trimmed image, removing any virtual offset ImageMagick would otherwise keep from the original geometry.
+
+When the trim changes the image dimensions, the trimmed result is always kept, even if ImageMagick's PNG encoder produces a slightly larger file than the original. oxipng then recompresses it right after.
 
 ### Why strip metadata?
 
@@ -73,29 +75,32 @@ If the backup folder already exists the script exits immediately without modifyi
 
 If `oxipng` is not in the PATH the script downloads the latest release from <https://github.com/oxipng/oxipng/releases/latest/download> for the current architecture (`x86_64` or `aarch64`, static musl build) and installs it in `/usr/local/bin` (using `sudo` when needed). If that fails, the script warns and falls back to ImageMagick alone (re-encoding with `-strip`, and only replacing a file when the result is smaller). Files ImageMagick failed on are not passed to oxipng.
 
-In the ImageMagick stage a file is replaced only if the result is strictly smaller; otherwise the original is kept. File permissions are preserved, `.PNG` is matched too, and the exit status is 1 if any file failed.
+In the ImageMagick stage a file is replaced only if the result is strictly smaller; otherwise the original is kept. The exception is `--trim`: when the image dimensions change, the trimmed result is always kept, even if the file is slightly larger, and oxipng recompresses it right after. File permissions are preserved, `.PNG` is matched too, and the exit status is 1 if any file failed.
 
-Without `--trim` only metadata is stripped and the original canvas dimensions are preserved exactly.
+Without `--trim` the pixels and the original canvas dimensions are preserved exactly.
 
-### Example
+### Examples
 
 ```bash
 optimize_png /home/user/picons/png
 optimize_png --trim /home/user/picons/png
 ```
 
+Without `--trim` (oxipng only):
+
 ```
 Backup saved to: /home/user/picons/png_backup_png
---------------------------------------------------------
+========================================================
+PNG Optimizer v0.1.1
+========================================================
 Starting PNG optimization in: /home/user/picons/png
 Files found: 12  |  CPU cores: 8
 --------------------------------------------------------
-Mode: strip metadata only (use --trim to also trim margins)
+Mode: oxipng only, lossless (use --trim to also trim margins)
 --------------------------------------------------------
-  ✓ icon_01.png
-  ✓ icon_02.png
-  ✓ icon_03.png
-  ...
+--------------------------------------------------------
+Running oxipng (oxipng 10.2.1) on 12 file(s)...
+  ✓ oxipng done.
 --------------------------------------------------------
 Processing completed in 3s using 8 cores.
 
@@ -113,6 +118,21 @@ Processing completed in 3s using 8 cores.
 ========================================================
 ```
 
+With `--trim` (ImageMagick crops first, then oxipng):
+
+```
+Mode: trim uniform margins + strip metadata, then oxipng
+--------------------------------------------------------
+  ✓ logo.png (trimmed: 1195x896 → 1166x569)
+  ✓ icon_02.png (trimmed: 512x512 → 480x470)
+  = icon_03.png (already optimal, original kept)
+--------------------------------------------------------
+Running oxipng (oxipng 10.2.1) on 3 file(s)...
+  ✓ oxipng done.
+```
+
+A line starting with `=` means ImageMagick did not change the file (nothing to trim and no smaller result), so the original was kept for that stage; oxipng still runs on it afterwards.
+
 ### Help
 
 ```bash
@@ -127,13 +147,13 @@ At the end of each run the script prints a per-file report showing:
 - optimised size
 - percentage saved
 
-Sizes are displayed in B, KB or MB depending on the largest file in the batch.
+Sizes are displayed in B, KB or MB depending on the size of each file.
 The final line shows total space saved across all processed files.
 
 ## Safety
 
 - The backup folder is created **after** confirming that PNG files exist in the target folder, so no empty backup is ever created.
-- Each file is first written to a temporary file (`mktemp`). In the ImageMagick stage (`--trim`) the original is overwritten only if ImageMagick succeeds and the result is smaller; oxipng itself only rewrites a file when the result is smaller.
+- Each file is first written to a temporary file (`mktemp`). In the ImageMagick stage (`--trim`) the original is overwritten only if ImageMagick succeeds and the result is either smaller or trimmed (dimensions changed); oxipng itself only rewrites a file when the result is smaller.
 - If the backup folder already exists the script exits immediately without modifying anything.
 
 ## Limitations

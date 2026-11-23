@@ -1,7 +1,7 @@
 #!/bin/bash
 
 PROGRAM_NAME="PNG Optimizer"
-VERSION="0.1.0"
+VERSION="0.1.1"
 
 print_version() {
   printf '%s v%s\n' "$PROGRAM_NAME" "$VERSION"
@@ -70,8 +70,12 @@ NOTES
   - Without --trim: oxipng -o 4 --strip all -p (ImageMagick is not used).
   - With --trim: ImageMagick "-fuzz 0% -trim +repage -strip", then oxipng.
   - If oxipng is unavailable: ImageMagick "+repage -strip" (or with --trim).
-  - The ImageMagick stage only replaces a file if the result is strictly
-    smaller. Otherwise the original is kept (re-encoding an already optimised PNG can make it larger).
+  - Without --trim, the ImageMagick stage only replaces a file if the result
+    is strictly smaller. Otherwise the original is kept (re-encoding an
+    already optimised PNG can make it larger).
+  - With --trim, a result whose dimensions changed is always kept, even if
+    the file is slightly larger (oxipng then recompresses it). If the
+    dimensions did not change, the "strictly smaller" rule applies.
   - With --trim, images that would collapse to a single pixel are left as is.
   - File permissions are preserved. Extensions are matched case-insensitively.
   - Exit status is 1 if at least one file failed.
@@ -285,11 +289,11 @@ if [[ $USE_IM -eq 1 ]]; then
   MAGICK_BIN="$IM_BIN"
   # identify is "magick identify" on IM7, plain "identify" on IM6
   if [[ "$(basename "$IM_BIN")" == "magick" ]]; then IDENT_CMD="$IM_BIN identify"; else IDENT_CMD="identify"; fi
-  export MAGICK_BIN MAGICK_OPTS FAILED_LIST IDENT_CMD
+  export MAGICK_BIN MAGICK_OPTS FAILED_LIST IDENT_CMD TRIM
 
   # Worker: optimise one file. The result replaces the original (via cp, so mode,
   # owner and timestamps semantics of the existing file are kept) only if it is
-  # valid and strictly smaller.
+  # valid and either strictly smaller or, with --trim, trimmed (dimensions changed).
   optimize_one() {
     local f="$1" name tmp before after dim orig_dim
     name=$(basename "$f")
@@ -310,6 +314,18 @@ if [[ $USE_IM -eq 1 ]]; then
     if [[ "$dim" == "1 1" && -n "$orig_dim" && "$orig_dim" != "1 1" ]]; then
       rm -f "$tmp"
       echo "  = $name (uniform image, trim skipped, original kept)"
+      return
+    fi
+    # With --trim: if the canvas actually changed, always keep the trimmed
+    # result, even if the file is slightly larger (oxipng runs afterwards).
+    if [[ $TRIM -eq 1 && -n "$dim" && -n "$orig_dim" && "$dim" != "$orig_dim" ]]; then
+      if cp -- "$tmp" "$f"; then
+        echo "  ✓ $name (trimmed: ${orig_dim/ /x} → ${dim/ /x})"
+      else
+        echo "  ✗ Error writing: $name" >&2
+        printf '%s\n' "$name" >> "$FAILED_LIST"
+      fi
+      rm -f "$tmp"
       return
     fi
     if [[ $after -lt $before ]]; then
