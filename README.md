@@ -6,8 +6,7 @@ Batch optimisers for SVG and PNG files on Debian / WSL2 (Windows Subsystem for L
 
 ## optimize-svg
 
-Converts text to path, inlines CSS styles and optimises all SVG files in a folder.
-Inkscape runs in shell mode (single launch), Python (lxml) and scour run in parallel on all CPU cores.
+Converts text to path, inlines CSS styles and optimises all SVG files in a folder. Inkscape runs in shell mode (single launch), Python (lxml) and scour run in parallel on all CPU cores.
 
 ### What it does
 
@@ -15,6 +14,7 @@ Inkscape runs in shell mode (single launch), Python (lxml) and scour run in para
 - **Step 2 – Python + lxml:** parses SVG with lxml, inlines the presentation properties of simple CSS `.class` rules and removes the `<style>` block when no longer needed (files with `@media`, `@keyframes`, `:hover`... are left untouched)
 - **Step 3 – scour:** cleans and compresses SVG (metadata, comments, `xml:space="preserve"` and leftover blank lines, IDs, precision); `width`/`height` are always kept (use `--keep-ids` to leave IDs alone)
 - **Step 4 – Python + lxml:** verifies each output file is valid XML; restores from backup and marks `[RESTORED]` in the report if corrupted
+- **Step 5 – size check:** if the output is larger than the original, keeps the original and marks `[KEPT ORIGINAL]` in the report (except for files with text or, with `--trim`, files whose canvas changed)
 
 Original files are backed up to `<folder>_backup_svg` before any modification.
 
@@ -42,8 +42,7 @@ For full documentation see [README_SVG.md](README_SVG.md).
 
 ## optimize-png
 
-Losslessly recompresses all PNG files in a folder and strips unnecessary embedded data.
-With `--trim`, also removes excess uniform margins.
+Losslessly recompresses all PNG files in a folder and strips unnecessary embedded data. With `--trim`, also removes excess uniform margins.
 
 ### What it does
 
@@ -55,6 +54,7 @@ Original files are backed up to `<folder>_backup_png` before any modification.
 ### Requirements
 
 oxipng — the latest release is downloaded automatically into `/usr/local/bin` if missing (x86_64 and aarch64).
+
 ImageMagick — needed only for `--trim`, or as a fallback if oxipng cannot be installed; installed automatically via `apt` when needed.
 
 ### Installation

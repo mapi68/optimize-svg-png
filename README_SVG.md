@@ -1,7 +1,6 @@
 # optimize-svg: Batch SVG Optimiser
 
-**optimize-svg** is a bash script that batch-optimises SVG files using Inkscape, Python (lxml) and scour.
-It produces the same result as running Inkscape's built-in **Optimised SVG Output** extension on every file, fully automated from the command line.
+**optimize-svg** is a bash script that batch-optimises SVG files using Inkscape, Python (lxml) and scour. It produces the same result as running Inkscape's built-in **Optimised SVG Output** extension on every file, fully automated from the command line.
 
 ## Why this script?
 
@@ -22,6 +21,7 @@ This script automates the entire process:
 | 2 | Python + lxml | Parses SVG with lxml, inlines the presentation properties (`fill`, `stroke`, `opacity`...) of simple `.class` rules on each element, removes the `class` attributes and the `<style>` block when no longer needed. Files with CSS that cannot be inlined faithfully are left untouched |
 | 3 | scour | Removes the XML declaration, metadata, comments, `xml:space="preserve"` and the whitespace it protects, unused IDs (the others are shortened), shortens colour values, reduces coordinate precision to 5 significant digits. `width`/`height` are never dropped, so the intrinsic size is preserved |
 | 4 | Python + lxml | Parses each output file to verify it is valid XML; on failure restores the original from backup and marks the file `[RESTORED]` in the report |
+| 5 | bash + lxml | If the output is larger than the original, restores the original from backup and marks the file `[KEPT ORIGINAL]` in the report. Not applied to files containing text or, with `--trim`, to files whose canvas actually changed |
 
 ### Why convert text to path first?
 
@@ -41,8 +41,7 @@ Files exported by Adobe Illustrator carry `xml:space="preserve"` on the root ele
 
 ### Why lxml for step 2?
 
-Step 2 uses **lxml** to parse and modify the SVG as a proper XML document rather than with regular expressions.
-This approach is correct regardless of the SVG source (Inkscape, Figma, Illustrator, etc.) because it:
+Step 2 uses **lxml** to parse and modify the SVG as a proper XML document rather than with regular expressions. This approach is correct regardless of the SVG source (Inkscape, Figma, Illustrator, etc.) because it:
 
 - handles namespace declarations and prefixes correctly
 - walks the element tree structurally, never pattern-matching raw text
@@ -77,8 +76,7 @@ The script is now available system-wide as `optimize_svg`.
 optimize_svg [--trim] [--keep-ids] <folder>
 ```
 
-The original files are backed up to `<folder>_backup_svg` before processing.
-If the backup folder already exists the script exits immediately without modifying anything.
+The original files are backed up to `<folder>_backup_svg` before processing. If the backup folder already exists the script exits immediately without modifying anything.
 
 ### Options
 
@@ -131,8 +129,7 @@ Done! Processed 16 files in 5s using 8 cores.
 
 ## Windows users (WSL2)
 
-The script runs on Windows via **WSL2** (Windows Subsystem for Linux) with a Debian distribution.
-All dependencies are installed automatically inside the Linux environment — nothing needs to be installed on the Windows side.
+The script runs on Windows via **WSL2** (Windows Subsystem for Linux) with a Debian distribution. All dependencies are installed automatically inside the Linux environment — nothing needs to be installed on the Windows side.
 
 ### Install WSL2 with Debian
 
@@ -158,8 +155,7 @@ optimize_svg /mnt/c/Users/YourName/Desktop/svg
 
 ### Performance tip
 
-WSL2 I/O is slower when reading and writing files on the Windows filesystem (`/mnt/c/...`).
-For large batches, copying files to the Linux filesystem first is significantly faster:
+WSL2 I/O is slower when reading and writing files on the Windows filesystem (`/mnt/c/...`). For large batches, copying files to the Linux filesystem first is significantly faster:
 
 ```bash
 cp -r /mnt/c/Users/YourName/Desktop/svg ~/svg

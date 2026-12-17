@@ -1,7 +1,7 @@
 #!/bin/bash
 
 PROGRAM_NAME="SVG Optimizer"
-VERSION="0.1.0"
+VERSION="0.1.1"
 
 print_version() {
   printf '%s v%s\n' "$PROGRAM_NAME" "$VERSION"
@@ -57,6 +57,12 @@ DESCRIPTION
   Step 4 - Integrity check (parallel, all CPU cores):
     - Parses each output file with lxml: valid XML with an <svg> root
     - On failure: restores the original from backup and flags the file
+
+  Step 5 - Size check:
+    - If the output is larger than the original, the original is restored
+      from backup and marked [KEPT ORIGINAL] in the report
+    - Not applied to files containing text (text to path is wanted even if the
+      file grows) or, with --trim, to files whose canvas actually changed
 
 # IMPORTANT
   - Original files are copied to FOLDER_NAME_backup_svg before being modified.
@@ -144,8 +150,9 @@ fi
 WORK=$(mktemp -d)
 CORRUPTED_LIST=$(mktemp)
 SCOUR_FAILED_LIST=$(mktemp)
+KEPT_LIST=$(mktemp)
 INLINE_PY=$(mktemp --suffix=".py")
-trap 'rm -rf "$WORK" "$CORRUPTED_LIST" "$SCOUR_FAILED_LIST" "$INLINE_PY"' EXIT
+trap 'rm -rf "$WORK" "$CORRUPTED_LIST" "$SCOUR_FAILED_LIST" "$KEPT_LIST" "$INLINE_PY"' EXIT
 
 # Check dependencies, install if missing
 APT_UPDATED=0
@@ -462,6 +469,33 @@ SCOUR_FAILED_COUNT=$(wc -l < "$SCOUR_FAILED_LIST")
 
 echo "      Done."
 echo "--------------------------------------------------------"
+# Size check: keep the original when the "optimised" file is larger, unless the
+# original contains text or --trim really changed the canvas.
+can_keep_original() {
+  python3 -c 'import re, sys
+from lxml import etree
+a = etree.parse(sys.argv[1]).getroot()
+b = etree.parse(sys.argv[2]).getroot()
+if any(isinstance(e.tag, str) and etree.QName(e).localname in ("text", "flowRoot") for e in a.iter()):
+    sys.exit(1)
+if sys.argv[3] == "1":
+    def canvas(r):
+        v = r.get("viewBox") or "0 0 %s %s" % (r.get("width", ""), r.get("height", ""))
+        return [float(x) for x in re.split(r"[\s,]+", v.replace("px", "").strip())]
+    ca, cb = canvas(a), canvas(b)
+    if len(ca) != 4 or len(cb) != 4 or any(abs(x - y) > 0.01 for x, y in zip(ca, cb)):
+        sys.exit(1)' "$1" "$2" "$TRIM" 2>/dev/null
+}
+
+for f in "${FILES[@]}"; do
+  name=$(basename "$f")
+  backup="$BACKUP_DIR/$name"
+  if [[ $(stat -c '%s' "$f") -gt $(stat -c '%s' "$backup") ]] && can_keep_original "$backup" "$f"; then
+    cp -- "$backup" "$f"
+    printf '%s\n' "$name" >> "$KEPT_LIST"
+  fi
+done
+
 TIME_END=$(date +%s)
 ELAPSED=$((TIME_END - TIME_START))
 
@@ -524,6 +558,9 @@ for f in "${FILES[@]}"; do
   # Mark files that failed integrity check and were restored from backup
   if grep -qxF "$name" "$CORRUPTED_LIST" 2>/dev/null; then
     printf "  %-${COL}s  %10s  →  %10s  (%s%%)  [RESTORED]\n" \
+      "$name" "$(fmt_size "$before")" "$(fmt_size "$after")" "$pct"
+  elif grep -qxF "$name" "$KEPT_LIST" 2>/dev/null; then
+    printf "  %-${COL}s  %10s  →  %10s  (%s%%)  [KEPT ORIGINAL]\n" \
       "$name" "$(fmt_size "$before")" "$(fmt_size "$after")" "$pct"
   else
     printf "  %-${COL}s  %10s  →  %10s  (%s%%)\n" \
