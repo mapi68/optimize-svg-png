@@ -19,9 +19,11 @@ This script automates the entire process:
 |------|------|-------------|
 | 1 | Inkscape | Converts `<text>` and `<tspan>` to `<path>` (removes font dependency), preserves original canvas |
 | 2 | Python + lxml | Parses SVG with lxml, inlines the presentation properties (`fill`, `stroke`, `opacity`...) of simple `.class` rules on each element, removes the `class` attributes and the `<style>` block when no longer needed. Files with CSS that cannot be inlined faithfully are left untouched |
-| 3 | scour | Removes the XML declaration, metadata, comments, `xml:space="preserve"` and the whitespace it protects, unused IDs (the others are shortened), shortens colour values, reduces coordinate precision to 5 significant digits. `width`/`height` are never dropped, so the intrinsic size is preserved |
+| 3 | scour | Removes the XML declaration, `<title>`, `<desc>` and `<metadata>` elements, comments, `xml:space="preserve"` and the whitespace it protects, unused IDs (the others are shortened), shortens colour values, reduces coordinate precision to 5 significant digits. `width`/`height` are never dropped, so the intrinsic size is preserved |
 | 4 | Python + lxml | Parses each output file to verify it is valid XML; on failure restores the original from backup and marks the file `[RESTORED]` in the report |
-| 5 | bash + lxml | If the output is larger than the original, restores the original from backup and marks the file `[KEPT ORIGINAL]` in the report. Not applied to files containing text or, with `--trim`, to files whose canvas actually changed |
+| 5 | bash + lxml | If the output is larger than the original, restores the original from backup and marks the file `[KEPT ORIGINAL]` in the report. Not applied to files containing text, `<title>`, `<desc>` or `<metadata>` or, with `--trim`, to files whose canvas actually changed |
+
+`<title>`, `<desc>` and `<metadata>` are always removed. Keep in mind that browsers show `<title>` as a tooltip and screen readers use it, together with `<desc>`, to describe the image.
 
 ### Why convert text to path first?
 

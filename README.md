@@ -12,9 +12,9 @@ Converts text to path, inlines CSS styles and optimises all SVG files in a folde
 
 - **Step 1 – Inkscape:** converts `<text>` to `<path>`, preserves original canvas (use `--trim` to fit canvas to drawing)
 - **Step 2 – Python + lxml:** parses SVG with lxml, inlines the presentation properties of simple CSS `.class` rules and removes the `<style>` block when no longer needed (files with `@media`, `@keyframes`, `:hover`... are left untouched)
-- **Step 3 – scour:** cleans and compresses SVG (metadata, comments, `xml:space="preserve"` and leftover blank lines, IDs, precision); `width`/`height` are always kept (use `--keep-ids` to leave IDs alone)
+- **Step 3 – scour:** cleans and compresses SVG (removes `<title>`, `<desc>`, `<metadata>` and comments; handles `xml:space="preserve"` and leftover blank lines, IDs, precision); `width`/`height` are always kept (use `--keep-ids` to leave IDs alone)
 - **Step 4 – Python + lxml:** verifies each output file is valid XML; restores from backup and marks `[RESTORED]` in the report if corrupted
-- **Step 5 – size check:** if the output is larger than the original, keeps the original and marks `[KEPT ORIGINAL]` in the report (except for files with text or, with `--trim`, files whose canvas changed)
+- **Step 5 – size check:** if the output is larger than the original, keeps the original and marks `[KEPT ORIGINAL]` in the report (except for files with text, `<title>`, `<desc>` or `<metadata>` or, with `--trim`, files whose canvas changed)
 
 Original files are backed up to `<folder>_backup_svg` before any modification.
 

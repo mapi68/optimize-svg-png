@@ -1,7 +1,7 @@
 #!/bin/bash
 
 PROGRAM_NAME="SVG Optimizer"
-VERSION="0.1.1"
+VERSION="0.1.2"
 
 print_version() {
   printf '%s v%s\n' "$PROGRAM_NAME" "$VERSION"
@@ -47,7 +47,7 @@ DESCRIPTION
     - Shortens colour values
     - Converts CSS attributes to XML attributes
     - Collapses nested groups
-    - Removes the XML declaration, metadata and comments
+    - Removes the XML declaration, <title>, <desc>, <metadata> and comments
     - Never drops width/height, so the intrinsic size of the image is preserved
     - Removes unused IDs and shortens the remaining ones (see --keep-ids)
     - Removes xml:space="preserve" and the whitespace-only text nodes it
@@ -61,8 +61,9 @@ DESCRIPTION
   Step 5 - Size check:
     - If the output is larger than the original, the original is restored
       from backup and marked [KEPT ORIGINAL] in the report
-    - Not applied to files containing text (text to path is wanted even if the
-      file grows) or, with --trim, to files whose canvas actually changed
+    - Not applied to files containing text, <title>, <desc> or <metadata>
+      (their conversion or removal is wanted even if the file grows) or, with
+      --trim, to files whose canvas actually changed
 
 # IMPORTANT
   - Original files are copied to FOLDER_NAME_backup_svg before being modified.
@@ -196,14 +197,14 @@ done
 #   size of the image.
 # - No pretty-printing: indentation only makes files bigger.
 SCOUR_OPTS=(
-  "--set-precision=5"          # 5 significant digits for coordinates
-  "--strip-xml-prolog"         # remove the XML declaration
-  "--remove-metadata"          # remove metadata
-  "--enable-comment-stripping" # remove comments
-  "--indent=none"              # smallest output
-  "--strip-xml-space"          # drop xml:space="preserve" so that the blank
-                               # lines/tabs left by the source editor are removed
-  "--renderer-workaround"      # work around renderer bugs
+  "--set-precision=5"             # 5 significant digits for coordinates
+  "--strip-xml-prolog"            # remove the XML declaration
+  "--remove-descriptive-elements" # remove <title>, <desc> and <metadata>
+  "--enable-comment-stripping"    # remove comments
+  "--indent=none"                 # smallest output
+  "--strip-xml-space"             # drop xml:space="preserve" so that the blank
+                                  # lines/tabs left by the source editor are removed
+  "--renderer-workaround"         # work around renderer bugs
 )
 if [[ $KEEP_IDS -eq 0 ]]; then
   SCOUR_OPTS+=("--enable-id-stripping" "--shorten-ids")
@@ -470,13 +471,13 @@ SCOUR_FAILED_COUNT=$(wc -l < "$SCOUR_FAILED_LIST")
 echo "      Done."
 echo "--------------------------------------------------------"
 # Size check: keep the original when the "optimised" file is larger, unless the
-# original contains text or --trim really changed the canvas.
+# original contains text or descriptive tags, or --trim really changed the canvas.
 can_keep_original() {
   python3 -c 'import re, sys
 from lxml import etree
 a = etree.parse(sys.argv[1]).getroot()
 b = etree.parse(sys.argv[2]).getroot()
-if any(isinstance(e.tag, str) and etree.QName(e).localname in ("text", "flowRoot") for e in a.iter()):
+if any(isinstance(e.tag, str) and etree.QName(e).localname in ("text", "flowRoot", "title", "desc", "metadata") for e in a.iter()):
     sys.exit(1)
 if sys.argv[3] == "1":
     def canvas(r):
